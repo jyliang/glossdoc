@@ -1,0 +1,7 @@
+flowchart LR
+  R[Incoming request] --> T{tenant set?}
+  T -->|paid tenant| B[per-tenant bucket] --> A{Allow?}
+  T -->|anonymous| S[shared empty bucket]:::bad --> F[forwarded, never throttled]:::bad
+  A -->|yes| FW[forward]
+  A -->|no| L[429 limited]
+  classDef bad fill:#f7e3e1,stroke:#b3261e,color:#b3261e;

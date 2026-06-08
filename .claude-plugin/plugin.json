@@ -1,0 +1,20 @@
+{
+  "name": "glossdoc",
+  "version": "0.1.0",
+  "description": "One source, many glosses — render any document the way each kind of intelligence needs to read it. Ships the glossdoc skill (the artifact engine), a gloss catalog, and a scaffolding CLI.",
+  "author": {
+    "name": "Jason Liang",
+    "url": "https://github.com/jyliang"
+  },
+  "homepage": "https://github.com/jyliang/glossdoc",
+  "repository": "https://github.com/jyliang/glossdoc",
+  "license": "MIT",
+  "keywords": [
+    "documentation",
+    "rendering",
+    "composite",
+    "artifact",
+    "gloss",
+    "skills"
+  ]
+}

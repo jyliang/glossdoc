@@ -1,0 +1,5 @@
+.DS_Store
+*.bak
+*.bak.*
+# scratch renders / served output
+/scratch/

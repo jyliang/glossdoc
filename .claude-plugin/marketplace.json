@@ -1,0 +1,30 @@
+{
+  "name": "glossdoc",
+  "owner": {
+    "name": "Jason Liang",
+    "url": "https://github.com/jyliang"
+  },
+  "metadata": {
+    "description": "glossdoc — one source, many glosses (the artifact engine + a gloss catalog)",
+    "version": "0.1.0"
+  },
+  "plugins": [
+    {
+      "name": "glossdoc",
+      "description": "Render any document the way each kind of intelligence needs to read it: a canonical source plus pluggable glosses (lenses), served as a composite or plain markdown. Ships the glossdoc skill and the gloss catalog.",
+      "author": {
+        "name": "Jason Liang",
+        "url": "https://github.com/jyliang"
+      },
+      "homepage": "https://github.com/jyliang/glossdoc",
+      "tags": [
+        "documentation",
+        "rendering",
+        "composite",
+        "gloss",
+        "skills"
+      ],
+      "source": "./"
+    }
+  ]
+}
