@@ -1,0 +1,146 @@
+#!/usr/bin/env bash
+#
+# glossdoc — render a document the way each reader needs to read it.
+#
+# One source (Markdown + Mermaid fragments), many glosses (lenses). This CLI is
+# the mechanical half: it scaffolds a composite skeleton from a gloss and serves
+# it over HTTP. It never invokes an LLM — the `glossdoc` skill fills the
+# fragments; this tool just lays down the host and gets out of the way.
+#
+# Subcommands: new · glosses · serve · help · version
+
+set -euo pipefail
+
+GLOSSDOC_VERSION="0.1.0"
+
+# ---- resolve our own location (following symlinks) so we can find the repo ----
+_src="${BASH_SOURCE[0]}"
+while [ -L "$_src" ]; do
+  _dir="$(cd -P "$(dirname "$_src")" && pwd)"
+  _src="$(readlink "$_src")"
+  case "$_src" in /*) ;; *) _src="$_dir/$_src" ;; esac
+done
+ROOT="$(cd -P "$(dirname "$_src")/.." && pwd)"
+
+TEMPLATES_DIR="${GLOSSDOC_TEMPLATES_DIR:-$ROOT/skills/glossdoc/templates}"
+GLOSSES_DIR="${GLOSSDOC_GLOSSES_DIR:-$ROOT/glosses}"
+
+say()  { printf '%s\n' "$*"; }
+warn() { printf 'glossdoc: %s\n' "$*" >&2; }
+die()  { printf 'glossdoc: %s\n' "$*" >&2; exit 1; }
+
+# ---- gloss presets: accent palette + masthead labels ----
+# Keep in sync with glosses/*.md. A gloss the catalog adds but this map doesn't
+# know falls through to the neutral `reference` palette.
+gloss_palette() {
+  case "$1" in
+    conviction) printf '%s\t%s\t%s\t%s\t%s\n' "#b0306a" "#fbe8f0" "#f0cfdd" "Conviction Doc" "Doc" ;;
+    findings)   printf '%s\t%s\t%s\t%s\t%s\n' "#3b4aa0" "#ebedfa" "#cdd4f2" "Review" "Review" ;;
+    reference)  printf '%s\t%s\t%s\t%s\t%s\n' "#3f6b7d" "#e7eef1" "#cddde3" "Reference" "Doc" ;;
+    *)          printf '%s\t%s\t%s\t%s\t%s\n' "#3f6b7d" "#e7eef1" "#cddde3" "Reference" "Doc" ;;
+  esac
+}
+
+gloss_exists() { [ -f "$GLOSSES_DIR/$1.md" ]; }
+
+cmd_glosses() {
+  [ -d "$GLOSSES_DIR" ] || die "no glosses dir at $GLOSSES_DIR"
+  say "Available glosses:"
+  for f in "$GLOSSES_DIR"/*.md; do
+    [ -f "$f" ] || continue
+    n="$(basename "$f" .md)"
+    [ "$n" = "README" ] && continue
+    # first non-heading, non-blank line = the one-liner
+    desc="$(awk 'NR>1 && $0 !~ /^#/ && NF {print; exit}' "$f")"
+    printf '  %-12s %s\n' "$n" "$desc"
+  done
+}
+
+cmd_new() {
+  local dir="" gloss="reference"
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --gloss) gloss="${2:-}"; shift 2 ;;
+      --gloss=*) gloss="${1#*=}"; shift ;;
+      -*) die "unknown flag: $1" ;;
+      *) [ -z "$dir" ] && dir="$1" || die "unexpected argument: $1"; shift ;;
+    esac
+  done
+  [ -n "$dir" ] || die "usage: glossdoc new <dir> [--gloss <name>]"
+  gloss_exists "$gloss" || warn "gloss '$gloss' not in catalog — using neutral palette (see: glossdoc glosses)"
+  [ -e "$dir" ] && die "$dir already exists — pick a fresh path"
+
+  mkdir -p "$dir/sections" "$dir/diagrams"
+
+  if [ "$gloss" = "plain" ]; then
+    cat > "$dir/sections/00-overview.md" <<'EOF'
+The first fragment. Plain Markdown, no host — the `plain` gloss is the source itself.
+EOF
+    say "✓ scaffolded plain source at $dir/  (sections/ only — no host)"
+    say "  Write fragments in $dir/sections/, then read or concatenate them directly."
+    return
+  fi
+
+  # palette for the chosen gloss
+  IFS=$'\t' read -r ACCENT SOFT BORDER KIND MARK <<EOF
+$(gloss_palette "$gloss")
+EOF
+
+  # host: copy template, substitute the gloss palette + labels; leave the
+  # content placeholders ({{TITLE}}/{{META}}/{{DECK}}/{{KEY_LEGEND}}) for the skill.
+  sed -e "s|{{ACCENT}}|$ACCENT|g" \
+      -e "s|{{ACCENT_SOFT}}|$SOFT|g" \
+      -e "s|{{ACCENT_BORDER}}|$BORDER|g" \
+      -e "s|{{KIND}}|$KIND|g" \
+      -e "s|{{MARK}}|$MARK|g" \
+      "$TEMPLATES_DIR/host.html" > "$dir/index.html"
+
+  cp "$TEMPLATES_DIR/section.md" "$dir/sections/00-overview.md"
+  cp "$TEMPLATES_DIR/serve.sh" "$dir/serve.sh"
+  chmod +x "$dir/serve.sh"
+
+  say "✓ scaffolded '$gloss' composite at $dir/"
+  say "    index.html   host (accent $ACCENT) — fill {{TITLE}}/{{META}}/{{DECK}}/{{KEY_LEGEND}} + nav/sections"
+  say "    sections/    one fragment per section (00-overview.md seeded)"
+  say "    diagrams/    one Mermaid diagram per file"
+  say "    serve.sh     ./serve.sh then open the printed URL"
+  say ""
+  say "Next: write the fragments per the '$gloss' gloss, then: glossdoc serve $dir"
+}
+
+cmd_serve() {
+  local dir="${1:-.}" port="${2:-8734}"
+  [ -d "$dir" ] || die "no such directory: $dir"
+  if [ -x "$dir/serve.sh" ]; then exec "$dir/serve.sh" "$port"; fi
+  [ -f "$dir/index.html" ] || warn "no index.html in $dir — serving the directory anyway"
+  say "glossdoc — serving $dir on http://localhost:$port (Ctrl-C to stop)"
+  ( cd "$dir" && exec python3 -m http.server "$port" )
+}
+
+cmd_help() {
+  cat <<EOF
+glossdoc $GLOSSDOC_VERSION — one source, many glosses.
+
+Usage:
+  glossdoc glosses                      list available glosses
+  glossdoc new <dir> [--gloss <name>]   scaffold a composite skeleton (default gloss: reference)
+  glossdoc serve <dir> [port]           serve a composite over HTTP (default port 8734)
+  glossdoc help | version
+
+The CLI scaffolds and serves; the glossdoc skill fills the fragments.
+EOF
+}
+
+main() {
+  local cmd="${1:-help}"; shift || true
+  case "$cmd" in
+    new)            cmd_new "$@" ;;
+    glosses|list)   cmd_glosses "$@" ;;
+    serve)          cmd_serve "$@" ;;
+    version|--version|-v) say "glossdoc $GLOSSDOC_VERSION" ;;
+    help|--help|-h) cmd_help ;;
+    *) die "unknown subcommand: $cmd  (try: glossdoc help)" ;;
+  esac
+}
+
+main "$@"

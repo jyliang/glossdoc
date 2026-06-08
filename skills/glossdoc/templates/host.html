@@ -1,0 +1,218 @@
+<!doctype html>
+<!--
+  glossdoc host — the shell a gloss renders into. Structure only: nav, layout,
+  badges. Prose lives in sections/*.md; diagrams in diagrams/*.mermaid; the
+  browser fetches them at load. No build step.
+
+  A gloss sets the look by overriding three things in :root —
+    --accent, --accent-soft, --accent-border
+  and chooses which badge classes its fragments use. Every badge class the
+  catalog needs ships here, so one host serves every gloss. Keep the <head>
+  (CSS + render script) verbatim; fill the {{PLACEHOLDERS}} and the nav +
+  <section> list to match your sections/.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{{TITLE}} — {{KIND}}</title>
+  <script src="https://cdn.jsdelivr.net/npm/markdown-it@14/dist/markdown-it.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/markdown-it-attrs@4/markdown-it-attrs.browser.js"></script>
+  <script type="module">
+    import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs";
+    mermaid.initialize({ startOnLoad: false, theme: "neutral" });
+    const md = window.markdownit({ html: true, linkify: true }).use(window.markdownItAttrs);
+    async function render() {
+      for (const el of document.querySelectorAll("[data-md]")) {
+        const src = await fetch(el.dataset.md).then(r => r.text());
+        el.innerHTML = md.render(src);
+      }
+      for (const el of document.querySelectorAll("[data-mermaid]")) {
+        el.textContent = await fetch(el.dataset.mermaid).then(r => r.text());
+        el.classList.add("mermaid");
+      }
+      await mermaid.run();
+      document.dispatchEvent(new Event("doc:rendered"));
+    }
+    render();
+  </script>
+  <style>
+    :root {
+      /* ---- a gloss overrides these three ---- */
+      --accent: {{ACCENT}}; --accent-soft: {{ACCENT_SOFT}}; --accent-border: {{ACCENT_BORDER}};
+      /* ---- shared palette ---- */
+      --bg: #f6f5f7; --paper: #fff; --ink: #16151c; --ink-soft: #45434f;
+      --ink-faint: #88858f; --rule: #e5e3e9;
+      --settled: #2f6e3a; --leaning: #b8860b; --critical: #b3261e; --suggestion: #b8860b;
+      --nit: #6b6370; --ok: #2f6e3a;
+      --max: 760px; --bar-h: 52px;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      background: var(--bg); color: var(--ink);
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 18px; line-height: 1.65; -webkit-font-smoothing: antialiased;
+    }
+
+    /* ---- sticky top bar ---- */
+    .progress { position: fixed; top: 0; left: 0; right: 0; height: 3px; background: var(--accent);
+      transform: scaleX(0); transform-origin: 0 50%; z-index: 60; transition: transform .08s linear; }
+    .topbar { position: sticky; top: 0; z-index: 50; background: rgba(246,245,247,.92);
+      backdrop-filter: blur(8px); border-bottom: 1px solid var(--rule); }
+    .bar-inner { max-width: var(--max); margin: 0 auto; height: var(--bar-h);
+      display: flex; align-items: center; gap: 14px; padding: 0 32px; }
+    .bar-mark { font-family: system-ui, sans-serif; font-weight: 700; font-size: 15px; letter-spacing: -.01em;
+      color: var(--ink); text-decoration: none; flex: none; }
+    .bar-mark span { color: var(--accent); }
+    .chipnav { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none;
+      -webkit-overflow-scrolling: touch; scroll-snap-type: x proximity; mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%); }
+    .chipnav::-webkit-scrollbar { display: none; }
+    .chipnav a { flex: none; scroll-snap-align: center; white-space: nowrap;
+      font-family: system-ui, sans-serif; font-size: 12.5px; color: var(--ink-faint);
+      text-decoration: none; padding: 6px 11px; border-radius: 999px; border: 1px solid transparent;
+      transition: color .15s, background .15s, border-color .15s; }
+    .chipnav a:hover { color: var(--ink); }
+    .chipnav a .n { font-variant-numeric: tabular-nums; opacity: .6; margin-right: 5px; }
+    .chipnav a.active { color: var(--accent); background: var(--accent-soft); border-color: var(--accent-border); font-weight: 600; }
+    .chipnav a.active .n { opacity: 1; }
+
+    main { max-width: var(--max); margin: 0 auto; padding: 56px 32px 140px; }
+    header.doc { margin-bottom: 24px; }
+    .meta { font-family: system-ui, sans-serif; font-size: 11px; letter-spacing: .12em;
+      text-transform: uppercase; color: var(--ink-faint); margin-bottom: 28px; }
+    h1.title { font-weight: 400; font-size: 60px; line-height: 1.05; letter-spacing: -.02em; margin: 0 0 20px; }
+    .deck { font-size: 22px; line-height: 1.45; color: var(--ink-soft); margin: 0 0 24px; max-width: 620px; }
+    .counts { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 24px; }
+    .count { font-family: system-ui, sans-serif; font-size: 12px; letter-spacing: .04em;
+      padding: 5px 11px; border-radius: 999px; border: 1px solid var(--rule); color: var(--ink-soft); }
+    .count b { font-variant-numeric: tabular-nums; }
+    .count.critical   { background: #f7e3e1; border-color: #eccbc7; color: var(--critical); }
+    .count.suggestion { background: #fbf2dc; border-color: #ecdcb0; color: var(--suggestion); }
+    .count.nit        { background: #eee9ec; border-color: #ded6dc; color: var(--nit); }
+    .key { border: 1px solid var(--rule); background: var(--paper); padding: 16px 20px;
+      font-family: system-ui, sans-serif; font-size: 13px; color: var(--ink-soft); margin-bottom: 8px; }
+    .key b { color: var(--ink); }
+
+    section { margin: 60px 0; scroll-margin-top: calc(var(--bar-h) + 14px); }
+    .num { font-family: ui-monospace, monospace; font-size: 11px; color: var(--ink-faint); letter-spacing: .08em; }
+    h2 { font-weight: 400; font-size: 34px; line-height: 1.15; letter-spacing: -.01em; margin: 6px 0 20px; }
+    p { margin: 16px 0; }
+    /* hero = oversized accent line. verdict = oversized line colored by the call. */
+    .hero p:first-child { font-size: 26px; line-height: 1.25; color: var(--accent); margin-top: 8px; letter-spacing: -.01em; }
+    .verdict p:first-child { font-size: 28px; line-height: 1.25; margin: 8px 0 14px; letter-spacing: -.01em; }
+    .ship  { color: var(--ok); }
+    .hold  { color: var(--critical); }
+    .fixes { color: var(--suggestion); }
+    strong { color: var(--ink); }
+    ul, ol { padding-left: 22px; color: var(--ink-soft); }
+    li { margin: 8px 0; } li strong { color: var(--ink); }
+    code { font-family: ui-monospace, monospace; font-size: .88em; background: var(--paper);
+      border: 1px solid var(--rule); padding: 1px 5px; border-radius: 2px; }
+    pre { background: var(--paper); border: 1px solid var(--rule); padding: 16px; overflow-x: auto;
+      border-radius: 2px; font-size: 13px; line-height: 1.55; }
+    pre code { background: none; border: none; padding: 0; }
+    table { border-collapse: collapse; width: 100%; font-size: 15px; margin: 16px 0; }
+    th, td { text-align: left; padding: 12px 14px 12px 0; border-bottom: 1px solid var(--rule); vertical-align: top; color: var(--ink-soft); }
+    th { font-family: system-ui, sans-serif; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-faint); }
+    td:first-child { white-space: nowrap; font-family: ui-monospace, monospace; font-size: 12px; }
+    .mermaid { margin: 28px 0; text-align: center; }
+    footer { margin-top: 100px; padding-top: 28px; border-top: 1px solid var(--rule);
+      font-family: system-ui, sans-serif; font-size: 13px; color: var(--ink-faint);
+      display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+    footer a { color: var(--ink-soft); }
+
+    /* ---- color & utility classes usable from markdown via {.class} ---- */
+    .accent { color: var(--accent); } .green { color: var(--ok); } .warn { color: var(--leaning); }
+    .red { color: var(--critical); } .muted { color: var(--ink-faint); }
+    .lead { font-size: 1.12em; line-height: 1.4; color: var(--ink-soft); }
+    .badge { display: inline-block; font-family: system-ui, sans-serif; font-size: .62em; font-weight: 600;
+      letter-spacing: .09em; text-transform: uppercase; padding: 3px 8px; border-radius: 3px;
+      vertical-align: middle; line-height: 1.5; }
+    /* conviction */
+    .badge.settled { background: #e8f1ea; color: var(--settled); }
+    .badge.leaning { background: #fbf2dc; color: var(--leaning); }
+    .badge.open    { background: var(--accent-soft); color: var(--accent); }
+    /* findings */
+    .badge.critical   { background: #f7e3e1; color: var(--critical); }
+    .badge.suggestion { background: #fbf2dc; color: var(--suggestion); }
+    .badge.nit        { background: #eee9ec; color: var(--nit); }
+    /* generic */
+    .badge.ok { background: #e8f1ea; color: var(--ok); }
+
+    @media (max-width: 640px) {
+      .bar-inner { padding: 0 16px; gap: 10px; }
+      main { padding: 36px 20px 90px; }
+      h1.title { font-size: 42px; } h2 { font-size: 26px; } .deck { font-size: 19px; }
+      .hero p:first-child, .verdict p:first-child { font-size: 22px; }
+    }
+  </style>
+</head>
+<body>
+<div class="progress"></div>
+
+<header class="topbar">
+  <div class="bar-inner">
+    <a class="bar-mark" href="#top">{{MARK}}<span>.</span></a>
+    <nav class="chipnav" id="chipnav">
+      <!-- FILL: one chip per section; keep numbers and #ids in sync with <section> below -->
+      <a href="#overview"><span class="n">01</span>Overview</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+  <header class="doc">
+    <div class="meta">{{META}}</div>
+    <h1 class="title">{{TITLE}}</h1>
+    <p class="deck">{{DECK}}</p>
+    <!-- OPTIONAL counts strip (findings gloss): delete if the gloss has no tallies
+    <div class="counts">
+      <span class="count critical"><b>{{N_CRITICAL}}</b> Critical</span>
+      <span class="count suggestion"><b>{{N_SUGGESTION}}</b> Suggestion</span>
+      <span class="count nit"><b>{{N_NIT}}</b> Nit</span>
+    </div> -->
+    <div class="key">{{KEY_LEGEND}}</div>
+  </header>
+
+  <!-- FILL: one <section> per fragment. Add class="hero" or class="verdict" for an
+       oversized opener; add a <div data-mermaid="…"> before the data-md for a diagram. -->
+  <section id="overview">
+    <div class="num">§ 01</div>
+    <h2>Overview</h2>
+    <div data-md="sections/00-overview.md"></div>
+  </section>
+
+  <footer>
+    <div>{{KIND}} · rendered by glossdoc · one source, many glosses</div>
+    <div>Serve locally: <code>./serve.sh</code></div>
+  </footer>
+</main>
+
+<script>
+(function () {
+  var prog = document.querySelector('.progress');
+  function onScroll() {
+    var h = document.documentElement;
+    var max = h.scrollHeight - h.clientHeight;
+    prog.style.transform = 'scaleX(' + (max > 0 ? h.scrollTop / max : 0) + ')';
+  }
+  addEventListener('scroll', onScroll, { passive: true }); onScroll();
+
+  var chips = {};
+  document.querySelectorAll('.chipnav a').forEach(function (a) { chips[a.getAttribute('href').slice(1)] = a; });
+  function activate(id) {
+    Object.values(chips).forEach(function (c) { c.classList.remove('active'); });
+    var a = chips[id]; if (!a) return;
+    a.classList.add('active');
+    a.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+  }
+  var obs = new IntersectionObserver(function (entries) {
+    entries.forEach(function (e) { if (e.isIntersecting) activate(e.target.id); });
+  }, { rootMargin: '-20% 0px -70% 0px' });
+  document.querySelectorAll('section[id]').forEach(function (s) { obs.observe(s); });
+})();
+</script>
+</body>
+</html>
